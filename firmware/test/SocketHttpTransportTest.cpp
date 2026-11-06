@@ -64,10 +64,13 @@ static void acceptClient(SocketHttpTransport& transport) {
 static std::string get(const std::string& path, const std::string& method = "GET") {
     return method + " " + path + " HTTP/1.1\r\nHost: fan.test\r\n\r\n";
 }
-static std::string put(bool on, const char* origin = "http://fan.test") {
-    const std::string body = on ? "{\"on\":true}" : "{\"on\":false}";
-    return std::string("PUT /api/v1/power HTTP/1.1\r\nHost: fan.test\r\nOrigin: ") + origin +
+static std::string putJson(const std::string& path, const std::string& body,
+                           const char* origin = "http://fan.test") {
+    return std::string("PUT ") + path + " HTTP/1.1\r\nHost: fan.test\r\nOrigin: " + origin +
         "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+}
+static std::string put(bool on, const char* origin = "http://fan.test") {
+    return putJson("/api/v1/power", on ? "{\"on\":true}" : "{\"on\":false}", origin);
 }
 struct Output : OutputPort {
     bool fan = true;
@@ -78,7 +81,14 @@ struct Output : OutputPort {
 };
 struct Storage : ConfigPersistence {
     ReadResult read(ConfigRecord&) override { return ReadResult::Missing; }
-    PersistenceResult replace(const ConfigRecord&) override { return PersistenceResult::Saved; }
+    PersistenceResult result = PersistenceResult::Saved;
+    unsigned writes = 0;
+    ConfigRecord saved;
+    PersistenceResult replace(const ConfigRecord& record) override {
+        ++writes;
+        if (result == PersistenceResult::Saved) saved = record;
+        return result;
+    }
 };
 struct Log : DiagnosticPort {
     void startup(LoadResult, const DeviceState&) override {}
@@ -202,6 +212,53 @@ static void httpIntegration() {
     check(server.http.listening() && server.transport.port() != 0, "same-IP reconnect automatically reopens listener");
     check(server.exchange(get("/api/v1/state")).find("HTTP/1.1 200") == 0, "HTTP works after listener restart");
 }
+static void configPersistenceOverTcp() {
+    Server server;
+    const auto config = [](const char* json) { return putJson("/api/v1/config", json); };
+    const auto first = config("{\"onThresholdC\":32,\"offThresholdC\":29}");
+    const auto next = config("{\"onThresholdC\":35,\"offThresholdC\":31}");
+    const auto saved = server.exchange(first, 1);
+    check(saved.find("HTTP/1.1 200 OK\r\n") == 0 &&
+          body(saved).find("\"onThresholdC\":32") != std::string::npos &&
+          body(saved).find("\"offThresholdC\":29") != std::string::npos &&
+          server.disk.writes == 1 && server.disk.saved.thresholds.onThresholdC == 32 &&
+          server.disk.saved.thresholds.offThresholdC == 29,
+          "fragmented config PUT saves both fields before returning success");
+    const auto revision = server.app.snapshot().revision;
+    check(server.exchange(first).find("HTTP/1.1 200") == 0 && server.disk.writes == 1 &&
+          server.app.snapshot().revision == revision, "unchanged config does not rewrite storage");
+    check(server.exchange(config("{\"onThresholdC\":29,\"offThresholdC\":29}")).find("HTTP/1.1 400") == 0 &&
+          server.disk.writes == 1 && server.app.snapshot().revision == revision,
+          "invalid config is rejected before storage or revision changes");
+    server.disk.result = PersistenceResult::Failed;
+    const auto failed = server.exchange(next);
+    check(failed.find("HTTP/1.1 503") == 0 && body(failed).find("STORAGE_FAILURE") != std::string::npos &&
+          server.disk.writes == 2 && server.app.snapshot().revision == revision &&
+          !server.app.snapshot().configSaveBlocked && server.app.snapshot().onThresholdC == 32 &&
+          server.app.snapshot().offThresholdC == 29 && server.disk.saved.thresholds.onThresholdC == 32,
+          "known storage failure leaves both runtime and saved config unchanged");
+    server.disk.result = PersistenceResult::Unknown;
+    const auto unknown = server.exchange(next);
+    check(unknown.find("HTTP/1.1 503") == 0 && body(unknown).find("STORAGE_UNKNOWN") != std::string::npos &&
+          server.disk.writes == 3 && server.app.snapshot().configSaveBlocked &&
+          server.app.snapshot().onThresholdC == 32 && server.app.snapshot().offThresholdC == 29 &&
+          server.app.snapshot().revision == revision + 1,
+          "uncertain save preserves runtime thresholds and publishes blocked state");
+    server.disk.result = PersistenceResult::Saved;
+    // Each exchange is a fresh TCP connection, like a browser refresh/reconnect.
+    const auto state = server.exchange(get("/api/v1/state"));
+    check(body(state).find("\"configSaveBlocked\":true") != std::string::npos,
+          "a fresh client observes configuration saves are blocked");
+    check(server.exchange(next).find("HTTP/1.1 503") == 0 && server.disk.writes == 3,
+          "another client cannot retry storage after an uncertain save");
+    check(server.exchange(put(true)).find("HTTP/1.1 200") == 0 && server.output.fan &&
+          server.app.snapshot().configSaveBlocked, "manual ON remains available while saves are blocked");
+    check(server.exchange(put(false)).find("HTTP/1.1 200") == 0 && !server.output.fan &&
+          server.app.snapshot().configSaveBlocked && server.disk.writes == 3,
+          "manual OFF does not clear the block or touch storage");
+    std::cout << "PASS: TCP configuration saves, failure/unknown outcomes and independent manual control (simulated storage)\n";
+}
+
 static void disconnectDuringWrite() {
     for (bool complete : {false, true}) {
         Server server;
@@ -319,6 +376,6 @@ static void transportLifecycle() {
     check(transport.begin("127.0.0.1", 0), "listener restarts only after retired handles are reclaimed");
 }
 int main() {
-    transportLifecycle(); httpIntegration(); repeatedHttpPressure(); disconnectDuringWrite();
+    transportLifecycle(); httpIntegration(); repeatedHttpPressure(); disconnectDuringWrite(); configPersistenceOverTcp();
     std::cout << "PASS: real loopback TCP transport, embedded assets, API, local control and listener lifecycle (host only)\n";
 }
