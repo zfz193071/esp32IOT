@@ -64,6 +64,7 @@ sh firmware/test/run-host-tests.sh --with-sockets
 | 配置草稿、完整提交与保存确认 | ConfigDraftTest.mjs | 页面配置状态逻辑 |
 | 模拟命令扁平 JSON 与重复字段拒绝 | CommandJsonTest.mjs | 默认入口运行，不需要监听端口 |
 | 模拟 HTTP 配置原子性、同源限制、503、温度过期与慢正文准入 | PreviewApiTest.mjs | 可选；Node 模拟服务，不是 C++ HTTP 驱动 |
+| 构建清单与产物完整性 | BuildIntegrityTest.mjs | 文件修改／缺失、清单错误、版本不一致、路径及符号链接拒绝；不证明产物真实性或实物兼容性 |
 | 首版工单归档门槛 | ReleaseReadinessTest.mjs | 测试 25 张必需工单的状态、勾选与完成记录检查；不能验证证据真实性 |
 | 板卡识别串口快照对比、启动失败、超时／取消清理、输出上限及失败留档 | BoardInspectionTest.mjs | 合成端口列表、真实设备名只读列举及自建 Node 子进程；不打开串口、不调用真实 esptool |
 
@@ -82,6 +83,8 @@ AppLoop 的新增组合回归验证：自动开启后红外切换进入手动；
 以上不能从主机测试的通过结果推定完成，ESP-022 仍待前序实物验收和最终固件回归。
 
 ## 本轮结果
+
+2026-11-06，新增构建完整性工具及 5 项 BuildIntegrityTest，默认入口所列 8 个 Node 测试文件共 42 项全部通过；未改生产 C++，本轮未重跑全部 C++ 主机程序或可选 TCP／模拟 HTTP 套件。SerialBringup 与 CompileCheck 真实参考编译及独立产物校验通过，未访问设备。
 
 2026-11-06：新增真实 TCP 温控配置组合回归，覆盖逐字节配置保存、重复配置不写入、非法阈值拒绝、存储失败保留旧配置、未知结果暂停保存、新连接查询暂停状态及暂停期间手动 ON／OFF。`sh firmware/test/run-socket-tests.sh` 完整套件退出 0。存储为故障注入桩，未验证实际 Flash、断电或重启；未修改生产逻辑。默认主机套件未重复执行。
 

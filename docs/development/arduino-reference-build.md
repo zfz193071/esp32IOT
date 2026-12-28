@@ -32,9 +32,23 @@ node firmware/tools/build-arduino.mjs --sketch ConfigBringup
 - 库内 `WebAssets.*` 与 `web-manifest.json`：重新生成的五个网页资源，生成失败则构建停止。
 - 选定的诊断或集成程序：用于链接验证的入口；WiFiBringup／ConfigBringup 所需的 `src/` 仅暂存指定文件，WiFiBringup 另有占位 `config/wifi.local.h`。
 - `build-inputs.json`：版本、源码摘要、入口摘要及网页清单。
-- `output/`：真实交叉编译器输出；构建成功后才写 `build-result.json`，记录参考目标和 `.bin` 摘要。
+- `output/`：真实交叉编译器输出；构建成功后才写 `build-result.json`，记录参考目标、编译前暂存输入清单以及全部输出 `.bin` 的大小与 SHA-256；随后自动校验，通过后才输出 PASS。
 
 不复制主机测试桩或仓库外的实际 `wifi.local.h`，不读取实际 Wi-Fi 密码。每次装配使用新目录，失败产物保留供排查；未输出 PASS 不能记为编译成功。固定版本和输入清单支持复现构建过程，不保证不同路径／时间下二进制逐字节相同。
+
+## 构建产物完整性检查
+
+新构建在 `build-result.json` 中记录 `integrityVersion: 1`。可在以后重新检查指定目录：
+
+```sh
+node firmware/tools/verify-build.mjs firmware/build/arduino-check/build-REPLACE
+```
+
+工具只读取该构建目录，不依赖当前源码、工具链或串口，不下载或上传。逐项检查编译前的暂存源码、入口、输入清单，以及集成入口的生成网页和库说明文件；再检查全部记录的 `.bin` 大小和 SHA-256，核对主固件路径、参考目标和工具版本之间的一致性。文件缺失、内容改变、重复条目、越界路径或文件路径中的符号链接均拒绝；返回 0 为通过，1 为校验失败，2 为参数错误。标准输出保留 `referenceOnly: true`。
+
+旧构建没有完整清单时明确提示使用当前工具重建，不补签旧产物、不宣称已核验。校验不比对当前工作区源码，因此后续源码修改不会改变旧构建的自包含校验结果；每次新构建仍使用新目录。
+
+这些摘要用于检查意外修改和留档一致性，不是数字签名。清单和文件同时被改写、编译器真实性、编译过程与二进制之间的可信关联、实物兼容性及 Flash 写入结果不由此工具证明，也不自动批准烧录或发布。
 
 ## 编译入口的运行边界
 
@@ -50,6 +64,8 @@ CompileCheck 连接真实 AppLoop、NVS 配置层、ArduinoNetworkPort、Network
 - [Espressif GitHub 归档镜像](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/tools/idf-tools.html#github-assets-mirror)：官方镜像地址与 URL 改写规则。
 
 ## 验证记录
+
+2026-11-06，构建流程接入完整性清单后，SerialBringup 和 CompileCheck 均完成参考编译及独立复核。SerialBringup 目录 `firmware/build/arduino-check/build-jUpmkL/`，核对 2 个输入、4 个 bin；主程序 279,031 字节，静态全局 20,792 字节，主 bin SHA-256 `c9d1a00a9dcc45c9de30fff99085da5bf088166ed191b093fbe85e9122ef34e0`。CompileCheck 目录 `firmware/build/arduino-check/build-6Vw1Ex/`，核对 56 个输入（含网页生成文件）、4 个 bin；主程序 1,200,611 字节，静态全局 50,140 字节，主 bin SHA-256 `5ad559b72d77e4f5b273788b990388aae809fd4dd56957a5c1fd2c6d34001dfa`。42 项 Node 测试通过；版本字段缺失检查补充后，5 项完整性测试再次通过。未烧录或连接设备。
 
 2026-11-06，新增 ButtonLedBringup 独立编译入口，Arduino CLI 1.5.1／Arduino-ESP32 3.3.3 通用参考目标编译／链接通过。程序 283,031 字节，静态全局 20,840 字节；目录 `firmware/build/arduino-check/build-IarsZe/`，二进制 SHA-256 为 `dce3c06d658dbbf621a1db6222a052ea6339033f426c75fdec4e8887151b48da`。暂存 9 个源码／头文件，默认引脚未分配；未烧录或操作 GPIO。
 

@@ -3,6 +3,8 @@ import { join, relative, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { firmware, lock, configure, arduino, verifyCli, run, sha256 } from './arduino-environment.mjs';
 
+import { inventory, fingerprint, verifyBuild } from './build-integrity.mjs';
+
 async function main() {
   const args = process.argv.slice(2);
   const diagnosticSources = {
@@ -93,14 +95,21 @@ async function main() {
     webAssets: integration ? JSON.parse(await readFile(join(sources, 'web-manifest.json'), 'utf8')) : null,
   };
   await writeFile(join(stage, 'build-inputs.json'), JSON.stringify(metadata, null, 2) + '\n');
+  const inputs = await inventory(stage);
   console.log(`Compiling ${sketchName}, reference target ${lock.fqbn}; output: ${stage}`);
   await arduino(['compile', '--fqbn', lock.fqbn, ...(integration ? ['--libraries', join(stage, 'libraries')] : []),
     '--build-path', join(stage, 'output'), '--warnings', 'all', '--jobs', '2', sketch]);
   const binary = join(stage, 'output', `${sketchName}.ino.bin`);
   if (!(await stat(binary)).isFile()) throw new Error('Expected reference binary was not generated');
+  const artifacts = [];
+  for (const name of (await readdir(join(stage, 'output'))).sort()) {
+    if (name.endsWith('.bin')) artifacts.push(await fingerprint(stage, `output/${name}`));
+  }
   await writeFile(join(stage, 'build-result.json'), JSON.stringify({
+    integrityVersion: 1, inputs, artifacts,
     referenceOnly: true, sketchName, fqbn: lock.fqbn, binary: relative(stage, binary), sha256: await sha256(binary),
   }, null, 2) + '\n');
+  await verifyBuild(stage);
   console.log(`PASS: reference ESP32 compile only; no board detection or upload performed\n${binary}`);
 }
 main().catch((error) => { console.error(error.message); process.exitCode = 1; });

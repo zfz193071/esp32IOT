@@ -9,8 +9,8 @@
 
 esp32fan::BoardProfile experimentProfile() {
   esp32fan::BoardProfile profile;
-  profile.buttonGpio = -1;      // No default wiring assumptions.
-  profile.statusLedGpio = -1;
+  profile.buttonGpio = 14;      // Baseboard K1 jumper verified on GPIO14.
+  profile.statusLedGpio = 15;   // Baseboard D1 jumper verified on GPIO15.
   profile.buttonActiveLow = true;
   profile.ledActiveHigh = true;
   return profile;

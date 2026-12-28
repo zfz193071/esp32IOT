@@ -9,6 +9,7 @@
 | C++ 控制器、按键与红外输入、温度与网络调度、配置和 API 规则 | `firmware/src/` | [主机回归清单](../development/regression.md)；24 个 C++ 测试程序（启动标识程序分三次独立进程执行） |
 | 通用 ESP32 参考编译及串口／按键 LED／Wi-Fi／NVS 独立诊断 | `firmware/tools/build-arduino.mjs`、`firmware/arduino/` | Arduino CLI 1.5.1／Arduino-ESP32 3.3.3；[编译及产物记录](../development/arduino-reference-build.md)，不是已确认实物板型 |
 | 板卡识别准备 | `firmware/tools/inspect-board.mjs` | 串口列举、连接前后快照对比及 ROM 读取入口；[操作与边界](../development/serial-bringup.md)，真实读取未执行 |
+| 构建产物完整性校验 | `firmware/tools/verify-build.mjs` | 新构建记录暂存输入与全部输出 bin 的大小／SHA-256；独立复核，不代表实物验收或可信签名 |
 | 网页及固件资源生成 | `firmware/web/`、`firmware/tools/embed-web.mjs` | 5 条路由的逐字节和可重复生成测试；[资源说明](../development/web-assets.md) |
 | 本机模拟预览 | `firmware/tools/preview-server.mjs` | 页面与接口模拟测试；[运行指南](../development/from-zero.md) |
 | 模拟输入压力 | `firmware/test/AppLoopPressureTest.cpp` | 20,000 轮模拟调度；[边界与实物记录](../development/pressure-validation.md) |

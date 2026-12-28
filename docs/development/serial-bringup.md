@@ -69,3 +69,15 @@ node firmware/tools/build-arduino.mjs --sketch SerialBringup
 2026-11-01，`SerialBringup` 在 macOS x86_64、Arduino CLI 1.5.1／Arduino-ESP32 3.3.3、通用 `esp32:esp32:esp32` 目标编译／链接通过：程序 279,031 字节，静态全局数据 20,792 字节。本机输出目录 `firmware/build/arduino-check/build-3cJRcY/`，二进制 SHA-256 为 `7dd698e7135389ed105c97abd7fa8374c4c6bce726e5578e13b8e085c70d7e84`。未烧录此程序。
 
 本轮串口枚举仅见 `/dev/cu.BLTH` 和 `/dev/cu.Bluetooth-Incoming-Port`，未发现可认定为核心板的 USB 串口。已验证参数预览不打开端口；未执行 ROM 读取，不能记录真实 Flash 容量。
+
+### 2026-11-07 实物串口验证
+
+用户确认仅 USB 连接核心板、没有外接电机，并授权继续最小固件烧录。
+
+- 端口 `/dev/cu.usbserial-14230`；手动 BOOT／RST 后 ROM 读取成功：ESP32-D0WD-V3 revision v3.1，40 MHz 晶振，Flash manufacturer `c4`、device `6016`、容量 4 MB。首次握手曾返回 `Invalid head of packet (0x08)`，重新进入下载模式后成功。原始成功报告：`firmware/build/board-inspection/read-2NGwCs/result.json`（本地忽略目录）。
+- 参考编译及完整性检查通过：`firmware/build/arduino-check/build-MwErkL/`。随后独立编译实物诊断版本，使用 `esp32:esp32:esp32:FlashMode=dio,FlashFreq=40,FlashSize=4M,PartitionScheme=default,UploadSpeed=115200`。此配置已验证可运行最小串口程序，不代表底板 GPIO 或完整模组订货型号已确认。
+- 实物构建目录：`firmware/build/board-inspection/serial-bringup-20261107/`；主 bin SHA-256：`edffec0b7fa50ef04feee0fc5f794673e52bf43bf29eca60017393f9ffabf759`。程序占用 279,127 字节，静态全局 20,792 字节。
+- Arduino CLI 上传成功，bootloader、分区表、boot_app0 和应用四段写入均报告 `Hash of data verified`，随后 RTS 复位。
+- 串口 115200 于 17:33:50、17:33:55、17:34:00 连续输出完整 `ESP32_FAN_SERIAL_BRINGUP v2` 报告：芯片 ESP32-D0WD-V3、修订号 301、2 核、Flash 4,194,304 字节、Arduino 3.3.3、ESP-IDF `v5.5.1-418-gf1a1df9b2e`、`Motor GPIO: unconfigured`。观察结束后关闭本次串口监视器。
+
+本次完成芯片／Flash 识别、最小程序烧录和周期串口输出验证；未验证按键、LED、电机、Wi-Fi、温度或红外功能。前文“未烧录／未读取”的记录是历史状态，以本节更新为准。
